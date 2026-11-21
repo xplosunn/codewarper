@@ -2,6 +2,7 @@ import { Context, Effect, type Req } from "#effect";
 import type {
   ClockService,
   CryptoService,
+  EnvironmentService,
   HttpClientService,
   OAuthService,
   ProviderAuth,
@@ -47,7 +48,7 @@ export interface ProviderCompletion { text: string; toolCalls: ProviderToolCall[
 export type Message = UserMessage | ModelMessage | ToolResultMessage;
 
 export type ProviderClientR = Req<typeof HttpClientService | typeof SystemInfoService | typeof TerminalService>;
-export type ProviderAuthR = Req<typeof TerminalService | typeof ProviderAuthStoreService | typeof ClockService | typeof OAuthService | typeof CryptoService | typeof HttpClientService>;
+export type ProviderAuthR = Req<typeof TerminalService | typeof ProviderAuthStoreService | typeof ClockService | typeof OAuthService | typeof CryptoService | typeof HttpClientService | typeof EnvironmentService>;
 export type ProviderR = ProviderAuthR & ProviderClientR;
 
 export interface Provider {

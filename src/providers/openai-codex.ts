@@ -2,6 +2,7 @@ import { Effect } from "#effect";
 import {
   ClockService,
   CryptoService,
+  EnvironmentService,
   HttpClientService,
   OAuthService,
   ProviderAuthStoreService,
@@ -16,6 +17,7 @@ import {
   type Terminal,
   type ProviderAuth,
 } from "./services.ts";
+import { readLoginRaw, unsupportedLoginError } from "./login-env.ts";
 import { loginOpenAICodex, refreshOpenAICodexAuth } from "./openai-codex-oauth.ts";
 import type {
   Message,
@@ -87,6 +89,11 @@ function withAuthStatus(auth: ProviderAuth, status: string): ProviderAuth {
 
 const ensureAuthenticated = (forceLogin: boolean): Effect<ProviderAuth, Error, ProviderAuthR> =>
   Effect.gen(function* () {
+    const env = yield* EnvironmentService;
+    if (readLoginRaw(env) !== null) {
+      return yield* Effect.fail(unsupportedLoginError(PROVIDER_NAME));
+    }
+
     const terminal = yield* TerminalService;
     const authStore = yield* ProviderAuthStoreService;
     const clock = yield* ClockService;

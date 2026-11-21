@@ -1,6 +1,7 @@
 import { Effect } from "#effect";
 import {
   CryptoService,
+  EnvironmentService,
   HttpClientService,
   ProviderAuthStoreService,
   SystemInfoService,
@@ -11,6 +12,7 @@ import {
   type SystemInfo,
   type Terminal,
 } from "./services.ts";
+import { CODEWARPER_LOGIN_ENV_VAR, readLoginRaw } from "./login-env.ts";
 import type {
   Message,
   Provider,
@@ -117,9 +119,16 @@ type OpenCodeModel = {
 
 const ensureAuthenticated = (forceLogin: boolean): Effect<ProviderAuth, Error, ProviderAuthR> =>
   Effect.gen(function* () {
+    const env = yield* EnvironmentService;
+    const crypto = yield* CryptoService;
+
+    const rawLogin = readLoginRaw(env);
+    if (rawLogin !== null) {
+      return openCodeAuthFromLogin(rawLogin, `codewarper_${crypto.createRandomHex(16)}`);
+    }
+
     const terminal = yield* TerminalService;
     const authStore = yield* ProviderAuthStoreService;
-    const crypto = yield* CryptoService;
     const savedAuth = authStore.get(PROVIDER_ID);
 
     if (!forceLogin && savedAuth !== null && savedAuth.access.trim()) {
@@ -222,6 +231,21 @@ function promptAndSaveAuth(
     terminal.show({ type: "system", text: "OpenCode API key saved." });
     return auth;
   });
+}
+
+export function openCodeAuthFromLogin(apiKey: string, sessionId: string): ProviderAuth {
+  const trimmed = apiKey.trim();
+  if (!trimmed) {
+    throw new Error(`${CODEWARPER_LOGIN_ENV_VAR} is empty; expected an OpenCode API key.`);
+  }
+
+  return {
+    access: trimmed,
+    refresh: "",
+    expires: Number.MAX_SAFE_INTEGER,
+    accountId: "opencode",
+    [OPENCODE_SESSION_ID_AUTH_KEY]: sessionId,
+  };
 }
 
 function ensureOpenCodeSessionId(

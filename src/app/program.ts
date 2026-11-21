@@ -32,11 +32,13 @@ import type {
 } from "../providers/index.ts";
 import { ModelProvidersService } from "../providers/index.ts";
 import {
+  EnvironmentService,
   ProviderAuthStoreService,
   TerminalService,
   type SelectOption,
   type Terminal,
 } from "../providers/services.ts";
+import { scrubLoginEnv } from "../providers/login-env.ts";
 import { step } from "../step/index.ts";
 import type { SessionConfiguration } from "../step/index.ts";
 import type { StepR } from "../step/services.ts";
@@ -61,6 +63,9 @@ const SYSTEM_PROMPT = [
 ].join("\n");
 
 const AUTH_STATUS_KEY = "codewarperAuthStatus";
+
+const PROVIDER_ENV_VAR = "CODEWARPER_PROVIDER";
+const PROVIDER_OPTIONS_ENV_VAR = "CODEWARPER_PROVIDER_OPTIONS";
 
 // -- R type definitions --------------------------------------------------
 
@@ -274,18 +279,27 @@ const initializeApp = (options: { nonInteractive: boolean }): Effect<App, Error,
   const skills = loadedConfig.skills;
   const baseSystemPrompt = loadedConfig.systemPrompt ?? SYSTEM_PROMPT;
 
+  const envSession = yield* resolveEnvSessionSelection();
   const savedSelection = preferences.getProviderSelection();
-  const restoredSession = yield* restoreSavedSession(savedSelection);
-  if (options.nonInteractive && restoredSession === null) {
+  const restoredSession =
+    envSession === null ? yield* restoreSavedSession(savedSelection) : null;
+
+  if (envSession === null && options.nonInteractive && restoredSession === null) {
     return yield* Effect.fail(
       new Error(
-        "No saved provider login/model. Run codewarper interactively once to log in and pick a model before using -p/--prompt.",
+        `No provider configured. Set ${PROVIDER_ENV_VAR} (and CODEWARPER_LOGIN) for non-interactive use, or run codewarper interactively once to log in and pick a model.`,
       ),
     );
   }
+
   const selection =
-    restoredSession ?? (yield* promptForSessionSelection(false));
-  saveProviderSelection(preferences, selection.selection);
+    envSession ?? restoredSession ?? (yield* promptForSessionSelection(false));
+  if (envSession === null) {
+    saveProviderSelection(preferences, selection.selection);
+  }
+
+  // Credentials are resolved; drop the secret so tool subprocesses cannot inherit it.
+  scrubLoginEnv();
 
   const sessionConfiguration: SessionConfiguration = {
     provider: selection.provider,
@@ -494,6 +508,9 @@ function handleUserInput(
             "",
             "Environment variables:",
             `  CODEWARPER_CONFIG Use a custom config path instead of the default './${DEFAULT_CONFIG_FILENAME}'. Relative paths are resolved from the working directory.`,
+            `  ${PROVIDER_ENV_VAR} Select the provider id for non-interactive runs (e.g. "opencode").`,
+            `  ${PROVIDER_OPTIONS_ENV_VAR} JSON provider options, e.g. {"model":"zen:gpt-5"}.`,
+            "  CODEWARPER_LOGIN Provider login secret for non-interactive runs (OpenCode: an API key).",
           ].join("\n"),
         });
         return { type: "continue" as const, app };
@@ -715,6 +732,50 @@ function promptForMissingConfigChoice(): Effect<
 }
 
 // -- Session & provider helpers ------------------------------------------
+
+function resolveEnvSessionSelection(): Effect<SessionSelection | null, Error, AppR> {
+  return Effect.gen(function* () {
+    const env = yield* EnvironmentService;
+    const providerId = env.get(PROVIDER_ENV_VAR)?.trim() ?? "";
+    if (providerId === "") return null;
+
+    const modelProviders = yield* ModelProvidersService;
+    const provider = modelProviders.findById(providerId);
+    if (provider === undefined) {
+      const known = modelProviders.all.map((p: Provider) => p.id).join(", ");
+      return yield* Effect.fail(
+        new Error(`${PROVIDER_ENV_VAR}="${providerId}" is unknown. Known: ${known}.`),
+      );
+    }
+
+    const options = yield* Effect.try({
+      try: () => parseProviderOptions(env.get(PROVIDER_OPTIONS_ENV_VAR) ?? ""),
+      catch: toError,
+    });
+    const auth = yield* provider.ensureAuthenticated(false);
+
+    return { provider, auth, selection: { providerId: provider.id, options } };
+  });
+}
+
+function parseProviderOptions(raw: string): Record<string, string> {
+  if (raw.trim() === "") return {};
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new Error(`${PROVIDER_OPTIONS_ENV_VAR} must be valid JSON.`);
+  }
+  if (
+    !parsed ||
+    typeof parsed !== "object" ||
+    Array.isArray(parsed) ||
+    !Object.values(parsed).every((value) => typeof value === "string")
+  ) {
+    throw new Error(`${PROVIDER_OPTIONS_ENV_VAR} must be a JSON object of string values.`);
+  }
+  return parsed as Record<string, string>;
+}
 
 function restoreSavedSession(
   savedSelection: ProviderSelectionPreference | null,

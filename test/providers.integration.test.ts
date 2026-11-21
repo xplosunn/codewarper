@@ -7,11 +7,13 @@ import { providers, type Provider, type ProviderOption, type ProviderSelection }
 import {
   ClockService,
   CryptoService,
+  EnvironmentService,
   HttpClientService,
   OAuthService,
   ProviderAuthStoreService,
   SystemInfoService,
   TerminalService,
+  type Environment,
   type OAuth,
   type ProviderAuth,
   type Terminal,
@@ -50,6 +52,7 @@ type IntegrationRequirements = Req<
   | typeof OAuthService
   | typeof CryptoService
   | typeof ProviderAuthStoreService
+  | typeof EnvironmentService
 >;
 
 const terminal: Terminal = {
@@ -74,6 +77,9 @@ const disabledOAuth: OAuth = {
   },
 };
 
+// Ignore ambient CODEWARPER_LOGIN; these suites use saved credentials.
+const noLoginEnv: Environment = { get: () => undefined };
+
 const IntegrationLive = Layer.mergeAll(
   Layer.succeed(TerminalService, terminal),
   Layer.succeed(HttpClientService, createHttpClient(configLoader)),
@@ -81,6 +87,7 @@ const IntegrationLive = Layer.mergeAll(
   Layer.succeed(ClockService, createClock()),
   Layer.succeed(CryptoService, createCrypto()),
   Layer.succeed(OAuthService, disabledOAuth),
+  Layer.succeed(EnvironmentService, noLoginEnv),
   Layer.succeed(ProviderAuthStoreService, createAuthStore<ProviderAuth>(createPersistenceRuntime())),
 );
 

@@ -1,5 +1,6 @@
 import { Effect } from "#effect";
 import {
+  EnvironmentService,
   HttpClientService,
   ProviderAuthStoreService,
   TerminalService,
@@ -7,6 +8,7 @@ import {
   type ProviderAuthStore,
   type Terminal,
 } from "./services.ts";
+import { readLoginRaw, unsupportedLoginError } from "./login-env.ts";
 import type {
   Message,
   Provider,
@@ -44,6 +46,11 @@ function reasoningContentForChatRequest(roundTrip: ProviderRoundTripContext | un
 
 const ensureAuthenticated = (forceLogin: boolean): Effect<ProviderAuth, Error, ProviderAuthR> =>
   Effect.gen(function* () {
+    const env = yield* EnvironmentService;
+    if (readLoginRaw(env) !== null) {
+      return yield* Effect.fail(unsupportedLoginError(PROVIDER_NAME));
+    }
+
     const terminal = yield* TerminalService;
     const authStore = yield* ProviderAuthStoreService;
     const savedAuth = authStore.get(PROVIDER_ID);

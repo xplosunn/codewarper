@@ -34,6 +34,7 @@
     "test": "pnpm run check && node --experimental-strip-types --conditions=development --test \"src/**/*.unit.test.ts\" \"libs/**/*.unit.test.ts\"",
     "test:integration": "pnpm run test:integration:providers",
     "test:integration:providers": "node --experimental-strip-types --conditions=development --test test/providers.integration.test.ts",
-    "test:integration:skills": "node --experimental-strip-types --conditions=development --test test/skills.integration.test.ts"
+    "test:integration:skills": "node --experimental-strip-types --conditions=development --test test/skills.integration.test.ts",
+    "test:integration:login-env": "node --experimental-strip-types --conditions=development --test test/login-env.integration.test.ts"
   }
 }
