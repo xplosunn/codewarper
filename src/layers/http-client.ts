@@ -1,7 +1,7 @@
 import type { CodewarperConfigLoader } from "../config/load-codewarper.ts";
 import type { HttpClient } from "../providers/services.ts";
 
-const MAX_RETRIES = 2;
+const MAX_RETRIES = 4;
 
 function isRetryableStatus(status: number): boolean {
   return status === 408 || status === 429 || (status >= 500 && status <= 599);
